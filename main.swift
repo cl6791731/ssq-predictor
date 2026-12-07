@@ -213,6 +213,7 @@ struct BacktestEngine {
 // MARK: - DataStore
 class DataStore: ObservableObject {
     static let comprehensiveMethod = "综合推演"
+    static let manualMethod = "自选"
 
     @Published var records: [Record] = []
     @Published var predictions: [Prediction] = []
@@ -319,10 +320,10 @@ class DataStore: ObservableObject {
         do {
             let data = try Data(contentsOf: URL(fileURLWithPath: backtestPath))
             predictions = try JSONDecoder().decode([Prediction].self, from: data)
-            // 一次性清理旧数据：预测记录只保留综合推演（最终一注），
+            // 一次性清理旧数据：预测记录只保留综合推演（最终一注）与自选，
             // 方法明细不再作为预测记录保存（其表现由滚动回测引擎统计）
             let loaded = predictions
-            predictions = loaded.filter { $0.method == DataStore.comprehensiveMethod }
+            predictions = loaded.filter { $0.method == DataStore.comprehensiveMethod || $0.method == DataStore.manualMethod }
             if predictions.count != loaded.count {
                 let removed = loaded.count - predictions.count
                 savePredictions()
@@ -1709,7 +1710,7 @@ struct ContentView: View {
 
     var comprehensivePredictions: [Prediction] {
         dataStore.predictions
-            .filter { $0.method == DataStore.comprehensiveMethod || $0.method == "自选" }
+            .filter { $0.method == DataStore.comprehensiveMethod || $0.method == DataStore.manualMethod }
             .sorted(by: { $0.id > $1.id })
     }
 
@@ -1722,7 +1723,7 @@ struct ContentView: View {
         let rec = Prediction(
             id: Int(Date().timeIntervalSince1970 * 1000) + 7,
             issue: nextIssue,
-            method: "自选",
+            method: DataStore.manualMethod,
             predictedRed: pickedRed.sorted(),
             predictedBlue: blue,
             recordTime: formatter.string(from: Date()),
