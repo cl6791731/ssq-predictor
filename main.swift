@@ -1260,6 +1260,29 @@ func missCounts(records: [Record]) -> (red: [Int: Int], blue: [Int: Int]) {
     return (redMiss, blueMiss)
 }
 
+// MARK: - 每期开出前遗漏（开奖历史用）
+/// 返回 [期号: (reds: [号码: 遗漏], blue: 蓝球遗漏)]
+/// 开出前遗漏 = 该号码本期开出时距上一次开出的间隔期数（0 = 连开；首次开出 = 之前全部期数）
+/// 一次性从最旧一期向最新倒序遍历，O(N)
+func calculateMissBefore(records: [Record]) -> [String: (reds: [Int: Int], blue: Int)] {
+    var result: [String: (reds: [Int: Int], blue: Int)] = [:]
+    var lastRed = [Int: Int](), lastBlue = [Int: Int]()
+    let L = records.count
+    guard L > 0 else { return result }
+    for i in stride(from: L - 1, through: 0, by: -1) {
+        let r = records[i]
+        var reds = [Int: Int]()
+        for n in r.red {
+            reds[n] = lastRed[n].map { $0 - i - 1 } ?? (L - 1 - i)
+        }
+        let blueMiss = lastBlue[r.blue].map { $0 - i - 1 } ?? (L - 1 - i)
+        for n in r.red { lastRed[n] = i }
+        lastBlue[r.blue] = i
+        result[r.issue] = (reds, blueMiss)
+    }
+    return result
+}
+
 // MARK: - SwiftUI Views
 
 struct BallView: View {
@@ -1707,6 +1730,8 @@ struct ContentView: View {
     @State private var pickedRed = Set<Int>()
     @State private var pickedBlue: Int? = nil
     @State private var pickNote = ""
+    @State private var drawShown = 30
+    @State private var missBefore: [String: (reds: [Int: Int], blue: Int)] = [:]
 
     var comprehensivePredictions: [Prediction] {
         dataStore.predictions
@@ -1865,6 +1890,13 @@ struct ContentView: View {
                         onSave: savePicked
                     )
 
+                    // 开奖历史（每期号码 + 开出前遗漏期数）
+                    DrawHistorySection(
+                        records: dataStore.records,
+                        missBefore: missBefore,
+                        shown: $drawShown
+                    )
+
                     // Prediction records（只展示综合推演，方法明细见「回测分析」）
                     if !comprehensivePredictions.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -1885,6 +1917,13 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 500, minHeight: 600)
+        .onAppear {
+            missBefore = calculateMissBefore(records: dataStore.records)
+        }
+        .onChange(of: dataStore.records.count) { _ in
+            // 数据更新（更新开奖/云端下载）后重算开出前遗漏
+            missBefore = calculateMissBefore(records: dataStore.records)
+        }
         .sheet(isPresented: $showBacktest) {
             BacktestView(dataStore: dataStore)
                 .frame(minWidth: 860, minHeight: 680)
@@ -1991,6 +2030,70 @@ struct NumberPickerSection: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 开奖历史 Section（每期号码 + 开出前遗漏期数）
+struct DrawHistorySection: View {
+    let records: [Record]
+    let missBefore: [String: (reds: [Int: Int], blue: Int)]
+    @Binding var shown: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("开奖历史").font(.headline)
+                Spacer()
+                Text("最近 \(min(shown, records.count)) 期")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Text("号码下方为开出前遗漏期数（距上次开出的间隔，0 = 连开）")
+                .font(.caption2).foregroundColor(.secondary)
+            LazyVStack(spacing: 4) {
+                ForEach(Array(records.prefix(shown).enumerated()), id: \.element.issue) { _, r in
+                    drawRow(r)
+                }
+            }
+            if shown < records.count {
+                Button("显示更多 ▾") { shown += 30 }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundColor(.accentColor)
+            }
+        }
+        .padding()
+        .background(Color(.windowBackgroundColor).opacity(0.3))
+        .cornerRadius(12)
+    }
+
+    private func drawRow(_ r: Record) -> some View {
+        let m = missBefore[r.issue]
+        return HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(r.issue).font(.system(size: 10, weight: .semibold))
+                Text(String(r.date.dropFirst(5))).font(.system(size: 8)).foregroundColor(.secondary)
+            }
+            .frame(width: 46, alignment: .leading)
+            ForEach(r.red.sorted(), id: \.self) { n in
+                drawBall(n, isBlue: false, miss: m?.reds[n] ?? 0)
+            }
+            Text("+").font(.caption2).foregroundColor(.secondary)
+            drawBall(r.blue, isBlue: true, miss: m?.blue ?? 0)
+            Spacer()
+        }
+    }
+
+    private func drawBall(_ n: Int, isBlue: Bool, miss: Int) -> some View {
+        VStack(spacing: 0) {
+            Text(String(format: "%02d", n))
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(isBlue ? Color.blue.opacity(0.9) : Color.red.opacity(0.9)))
+            Text("\(miss)")
+                .font(.system(size: 7))
+                .foregroundColor(miss <= 1 ? .green : .secondary)
+        }
     }
 }
 
