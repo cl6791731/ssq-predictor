@@ -1730,7 +1730,8 @@ struct ContentView: View {
     @State private var pickedRed = Set<Int>()
     @State private var pickedBlue: Int? = nil
     @State private var pickNote = ""
-    @State private var drawShown = 30
+    @State private var drawShown = 10
+    @State private var recShown = 5
     @State private var missBefore: [String: (reds: [Int: Int], blue: Int)] = [:]
 
     var comprehensivePredictions: [Prediction] {
@@ -1897,17 +1898,25 @@ struct ContentView: View {
                         shown: $drawShown
                     )
 
-                    // Prediction records（只展示综合推演，方法明细见「回测分析」）
+                    // Prediction records（综合推演 + 自选，默认 5 条，更多另显）
                     if !comprehensivePredictions.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("推演记录 (\(comprehensivePredictions.count))")
                                 .font(.headline)
                             LazyVStack(spacing: 8) {
-                                ForEach(comprehensivePredictions.prefix(10)) { pred in
+                                ForEach(comprehensivePredictions.prefix(recShown)) { pred in
                                     PredictionRow(prediction: pred) {
                                         dataStore.deletePredictionById(pred.id)
                                     }
                                 }
+                            }
+                            if comprehensivePredictions.count > recShown {
+                                Button("显示更多 ▾（还有 \(comprehensivePredictions.count - recShown) 条）") {
+                                    recShown += 10
+                                }
+                                .buttonStyle(.plain)
+                                .font(.caption)
+                                .foregroundColor(.accentColor)
                             }
                         }
                         .padding()
@@ -2033,32 +2042,42 @@ struct NumberPickerSection: View {
     }
 }
 
-// MARK: - 开奖历史 Section（每期号码 + 开出前遗漏期数）
+// MARK: - 开奖历史 Section（每期号码 + 开出前遗漏期数，默认折叠）
 struct DrawHistorySection: View {
     let records: [Record]
     let missBefore: [String: (reds: [Int: Int], blue: Int)]
     @Binding var shown: Int
+    @AppStorage("showDrawHistory") private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("开奖历史").font(.headline)
-                Spacer()
-                Text("最近 \(min(shown, records.count)) 期")
-                    .font(.caption).foregroundColor(.secondary)
-            }
-            Text("号码下方为开出前遗漏期数（距上次开出的间隔，0 = 连开）")
-                .font(.caption2).foregroundColor(.secondary)
-            LazyVStack(spacing: 4) {
-                ForEach(Array(records.prefix(shown).enumerated()), id: \.element.issue) { _, r in
-                    drawRow(r)
+            Button(action: { isOpen.toggle() }) {
+                HStack(spacing: 8) {
+                    Text("开奖历史").font(.headline).foregroundColor(.primary)
+                    Spacer()
+                    Text(isOpen
+                         ? "最近 \(min(shown, records.count)) 期 / 共 \(records.count) 期"
+                         : "共 \(records.count) 期 · 点击展开")
+                        .font(.caption).foregroundColor(.secondary)
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        .font(.caption).foregroundColor(.secondary)
                 }
             }
-            if shown < records.count {
-                Button("显示更多 ▾") { shown += 30 }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundColor(.accentColor)
+            .buttonStyle(.plain)
+            if isOpen {
+                Text("号码下方为开出前遗漏期数（距上次开出的间隔，0 = 连开）")
+                    .font(.caption2).foregroundColor(.secondary)
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(records.prefix(shown).enumerated()), id: \.element.issue) { _, r in
+                        drawRow(r)
+                    }
+                }
+                if shown < records.count {
+                    Button("显示更多 ▾") { shown += 30 }
+                        .buttonStyle(.plain)
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                }
             }
         }
         .padding()
