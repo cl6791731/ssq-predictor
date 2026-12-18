@@ -1340,6 +1340,18 @@ func chartPoints(records: [Record], gran: String) -> [(label: String, values: [D
     return monthChartPoints(records: records, months: 3)
 }
 
+// 开奖位置名称：第1~6红 + 蓝球
+private let ChartPositionNames = ["第1红","第2红","第3红","第4红","第5红","第6红","蓝球"]
+
+// 7 个位置各一组 (label, value) 走势点（旧→新），用于「每位置一个独立 K 线图」
+func chartSeries(records: [Record], gran: String) -> [(name: String, colorIndex: Int, points: [(label: String, value: Double)])] {
+    let base = chartPoints(records: records, gran: gran)
+    return (0..<7).map { p in
+        (name: ChartPositionNames[p], colorIndex: p,
+         points: base.map { (label: $0.label, value: $0.values[p]) })
+    }
+}
+
 // MARK: - SwiftUI Views
 
 struct BallView: View {
@@ -2186,19 +2198,7 @@ struct DrawHistorySection: View {
     }
 }
 
-// MARK: - 遗漏走势图表视图（年/月双粒度，Core Graphics 绘制）
-
-private let ChartPositionNames = ["第1红","第2红","第3红","第4红","第5红","第6红","蓝球"]
-
-private let chartColors: [Color] = [
-    Color(red: 1.0, green: 0.706, blue: 0.737),
-    Color(red: 1.0, green: 0.541, blue: 0.588),
-    Color(red: 1.0, green: 0.369, blue: 0.431),
-    Color(red: 1.0, green: 0.231, blue: 0.322),
-    Color(red: 0.878, green: 0.153, blue: 0.251),
-    Color(red: 0.722, green: 0.114, blue: 0.200),
-    Color(red: 0.227, green: 0.627, blue: 1.0),
-]
+// MARK: - 遗漏走势图表视图（年/月双粒度，每开奖位置一个独立 K 线图）
 
 private func hexColor(_ hex: UInt32) -> NSColor {
     NSColor(red: CGFloat((hex >> 16) & 0xFF) / 255.0,
@@ -2206,11 +2206,9 @@ private func hexColor(_ hex: UInt32) -> NSColor {
             blue: CGFloat(hex & 0xFF) / 255.0,
             alpha: 1.0)
 }
-private let chartNSColors: [NSColor] = [
-    hexColor(0xffb4bc), hexColor(0xff8a96), hexColor(0xff5e6e),
-    hexColor(0xff3b52), hexColor(0xe02740), hexColor(0xb81d33),
-    hexColor(0x3aa0ff),
-]
+private func positionColor(_ isBlue: Bool) -> NSColor {
+    isBlue ? hexColor(0x3aa0ff) : hexColor(0xff4d5e)
+}
 
 private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment: NSTextAlignment = .left) {
     let para = NSMutableParagraphStyle()
@@ -2219,44 +2217,12 @@ private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment
     NSAttributedString(string: text, attributes: attrs).draw(with: rect)
 }
 
+// 单个位置的走势图：只画一条线
 class ChartUIView: NSView {
-    var points: [(label: String, values: [Double])] = []
+    var points: [(label: String, value: Double)] = []
     var gran: String = "month"
     var cellW: CGFloat = 40
-    var hoverIdx: Int? = nil
-    var onHover: (Int?) -> Void = { _ in }
-    private var hoverMonitor: Any?
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil {
-            hoverMonitor = NSEvent.addLocalMonitorForEventsMatching(.mouseMoved) { [weak self] event in
-                self?.handleMouseMove(event)
-                return event
-            }
-        }
-    }
-    override func didMoveOutOfWindow() {
-        super.didMoveOutOfWindow()
-        if let monitor = hoverMonitor {
-            NSEvent.removeMonitor(monitor)
-            hoverMonitor = nil
-        }
-    }
-    private func handleMouseMove(_ event: NSEvent) {
-        let n = points.count
-        if n == 0 { onHover(nil); return }
-        guard let win = window else { onHover(nil); return }
-        let W = bounds.width, H = bounds.height
-        let padL: CGFloat = 46, padR: CGFloat = 16, padT: CGFloat = 14, padB: CGFloat = 34
-        let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
-        let pt = convert(event.locationInWindow(win), from: nil)
-        if pt.x < padL || pt.y < padT || pt.y > padT + plotH { onHover(nil); return }
-        let idx: Int = gran == "month"
-            ? Int((pt.x - padL) / cellW)
-            : Int((pt.x - padL) / plotW * Double(max(1, n - 1)))
-        onHover(max(0, min(n - 1, idx)))
-    }
+    var lineColor: NSColor = NSColor.systemRed
 
     override func draw(_ rect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -2264,11 +2230,11 @@ class ChartUIView: NSView {
         if n == 0 { return }
 
         let W = bounds.width, H = bounds.height
-        let padL: CGFloat = 46, padR: CGFloat = 16, padT: CGFloat = 14, padB: CGFloat = 34
+        let padL: CGFloat = 38, padR: CGFloat = 12, padT: CGFloat = 12, padB: CGFloat = 26
         let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
 
         var maxV: Double = 1
-        for p in points { for v in p.values { if v > maxV { maxV = v } } }
+        for p in points { if p.value > maxV { maxV = p.value } }
         let yMax = Double(max(5, (Int(maxV / 5) + 1) * 5))
 
         func xPos(_ i: Int) -> CGFloat {
@@ -2282,128 +2248,111 @@ class ChartUIView: NSView {
 
         ctx.setStrokeColor(NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1).cgColor)
         ctx.setLineWidth(1)
-        let font = NSFont.systemFont(ofSize: 10)
+        let font = NSFont.systemFont(ofSize: 9)
         for g in 0...5 {
             let v = Double(g) * yMax / 5
             let py = yPos(v)
             ctx.move(to: CGPoint(x: padL, y: py))
             ctx.addLine(to: CGPoint(x: W - padR, y: py))
             ctx.strokePath()
-            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 6, y: py - 10, width: 36, height: 14))
+            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 2, y: py - 9, width: 32, height: 12))
         }
 
-        let labels = 6
+        let labels = 3
         for k in 0...labels {
             let idx = min(Int(Double(n) * Double(k) / Double(labels)), max(0, n - 1))
             let px = xPos(idx)
             drawChartText(points[idx].label, font: font,
-                          rect: CGRect(x: px - 24, y: padT + plotH + 2, width: 48, height: 14),
+                          rect: CGRect(x: px - 20, y: padT + plotH + 2, width: 40, height: 12),
                           alignment: .center)
         }
 
-        for pIdx in 0..<7 {
-            ctx.setStrokeColor(chartNSColors[pIdx].cgColor)
-            ctx.setLineWidth(gran == "year" ? 1.7 : 1.5)
-            ctx.beginPath()
-            for (i, point) in points.enumerated() {
-                let px = xPos(i)
-                let py = yPos(point.values[pIdx])
-                if i == 0 { ctx.move(to: CGPoint(x: px, y: py)) }
-                else { ctx.addLine(to: CGPoint(x: px, y: py)) }
-            }
-            ctx.strokePath()
-
-            let lastV = points[n - 1].values[pIdx]
-            let px = xPos(n - 1), py = yPos(lastV)
-            ctx.setFillColor(chartNSColors[pIdx].cgColor)
-            ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
-            let valText = gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))
-            let text = "\(ChartPositionNames[pIdx]) \(valText)"
-            let size = (text as NSString).size(withAttributes: [.font: font])
-            drawChartText(text, font: font, rect: CGRect(x: px - 6 - size.width, y: py - 12, width: size.width + 6, height: 14))
+        ctx.setStrokeColor(lineColor.cgColor)
+        ctx.setLineWidth(1.6)
+        ctx.beginPath()
+        for (i, p) in points.enumerated() {
+            let px = xPos(i), py = yPos(p.value)
+            if i == 0 { ctx.move(to: CGPoint(x: px, y: py)) }
+            else { ctx.addLine(to: CGPoint(x: px, y: py)) }
         }
+        ctx.strokePath()
 
-        if let h = hoverIdx, h >= 0, h < n {
-            let px = xPos(h)
-            ctx.setStrokeColor(NSColor(red: 1, green: 1, blue: 1, alpha: 0.28).cgColor)
-            ctx.setLineWidth(1)
-            ctx.beginPath()
-            ctx.move(to: CGPoint(x: px, y: padT))
-            ctx.addLine(to: CGPoint(x: px, y: padT + plotH))
-            ctx.strokePath()
-        }
+        let lastV = points[n - 1].value
+        let px = xPos(n - 1), py = yPos(lastV)
+        ctx.setFillColor(lineColor.cgColor)
+        ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
     }
 }
 
-struct MissChartCanvas: NSViewRepresentable {
-    let points: [(label: String, values: [Double])]
+struct PositionChartCanvas: NSViewRepresentable {
+    let points: [(label: String, value: Double)]
     let gran: String
     let cellW: CGFloat
-    let hoverIdx: Int?
-    let onHover: (Int?) -> Void
+    let lineColor: NSColor
 
     func makeNSView(context: Context) -> ChartUIView {
         let v = ChartUIView()
-        v.points = points; v.gran = gran; v.cellW = cellW; v.hoverIdx = hoverIdx; v.onHover = onHover
+        v.points = points; v.gran = gran; v.cellW = cellW; v.lineColor = lineColor
         return v
     }
     func updateNSView(_ nsView: ChartUIView, context: Context) {
-        nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.hoverIdx = hoverIdx; nsView.onHover = onHover
+        nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.lineColor = lineColor
         nsView.setNeedsDisplay(nsView.bounds)
     }
 }
 
-// 月视图：横向滚动，画布宽 = 期数 × 每期宽
-struct MonthChartScroll: View {
-    let points: [(label: String, values: [Double])]
-    @Binding var hoverIdx: Int?
-
-    var body: some View {
-        GeometryReader { geo in
-            let vpW = max(200, geo.size.width)
-            let cellW = max(18, (vpW - 62) / 15)
-            let contentW = 46 + CGFloat(points.count) * cellW + 16
-            ScrollView(.horizontal, showsIndicators: true) {
-                MissChartCanvas(points: points, gran: "month", cellW: cellW, hoverIdx: hoverIdx,
-                               onHover: { hoverIdx = $0 })
-                    .frame(width: contentW, height: 300)
-            }
-            .frame(height: 300, alignment: .topLeading)
-        }
-    }
-}
-
-// 年视图：一屏显示全部年份
-struct YearChartScroll: View {
-    let points: [(label: String, values: [Double])]
-    @Binding var hoverIdx: Int?
-
-    var body: some View {
-        GeometryReader { geo in
-            let W = max(200, geo.size.width)
-            MissChartCanvas(points: points, gran: "year", cellW: 0, hoverIdx: hoverIdx,
-                           onHover: { hoverIdx = $0 })
-                .frame(width: W, height: 300)
-        }
-    }
-}
-
-struct HoverInfoRow: View {
-    let point: (label: String, values: [Double])
+// 每个开奖位置一个卡片：标题 + 独立 K 线图（月视图横向滚动，年视图一屏）
+struct PositionChartCard: View {
+    let name: String
+    let points: [(label: String, value: Double)]
     let gran: String
+    let isBlue: Bool
+
+    private var lineColor: NSColor { positionColor(isBlue) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(point.label).font(.system(size: 13, weight: .bold))
-            Text(Array(0..<7).map { i in
-                let vt = gran == "year" ? String(format: "%.1f", point.values[i]) : String(Int(point.values[i]))
-                return "\(ChartPositionNames[i]) \(vt)"
-            }.joined(separator: "  ·  "))
-                .font(.system(size: 11)).foregroundColor(.secondary)
+        VStack(spacing: 6) {
+            HStack {
+                Text(name).font(.system(size: 12, weight: .bold))
+                Spacer()
+                if let last = points.last {
+                    Text(gran == "year" ? String(format: "%.1f", last.value) : String(Int(last.value)))
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                }
+            }
+            if points.isEmpty {
+                Text("无数据").font(.system(size: 11)).foregroundColor(.secondary)
+                    .frame(height: 130)
+            } else if gran == "month" {
+                monthCanvas
+            } else {
+                yearCanvas
+            }
         }
-        .padding()
-        .background(Color(.controlBackgroundColor).opacity(0.6))
-        .cornerRadius(8)
+        .padding(10)
+        .background(Color(.windowBackgroundColor).opacity(0.5))
+        .cornerRadius(10)
+    }
+
+    private var monthCanvas: some View {
+        GeometryReader { geo in
+            let vpW = max(150, geo.size.width)
+            let cellW = max(16, (vpW - 50) / 15)
+            let contentW = 38 + CGFloat(points.count) * cellW + 12
+            ScrollView(.horizontal, showsIndicators: true) {
+                PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
+                    .frame(width: contentW, height: 130)
+            }
+            .frame(height: 130, alignment: .topLeading)
+        }
+    }
+
+    private var yearCanvas: some View {
+        GeometryReader { geo in
+            let W = max(150, geo.size.width)
+            PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
+                .frame(width: W, height: 130)
+        }
     }
 }
 
@@ -2411,9 +2360,10 @@ struct MissTrendChartView: View {
     let records: [Record]
     var onBack: () -> Void = {}
     @State private var gran: String = "month"
-    @State private var hoverIdx: Int? = nil
 
-    private var points: [(label: String, values: [Double])] { chartPoints(records: records, gran: gran) }
+    private var series: [(name: String, colorIndex: Int, points: [(label: String, value: Double)])] {
+        chartSeries(records: records, gran: gran)
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -2423,7 +2373,7 @@ struct MissTrendChartView: View {
                 }
                 .buttonStyle(.bordered)
                 Spacer()
-                Text("遗漏走势（横向 K 线）")
+                Text("遗漏走势（每位置一个 K 线图）")
                     .font(.headline)
                 Spacer()
             }
@@ -2434,44 +2384,15 @@ struct MissTrendChartView: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
-            .onChange(of: gran) { _ in hoverIdx = nil }
 
-            if points.isEmpty {
+            if records.isEmpty || series.allSatisfy { $0.points.isEmpty } {
                 Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
-                    .frame(height: 300, alignment: .center)
-            } else if gran == "month" {
-                MonthChartScroll(points: points, hoverIdx: $hoverIdx)
+                    .frame(height: 200)
             } else {
-                YearChartScroll(points: points, hoverIdx: $hoverIdx)
-            }
-
-            if let h = hoverIdx, h >= 0, h < points.count {
-                HoverInfoRow(point: points[h], gran: gran)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(0..<7), id: \.self) { i in
-                    HStack(spacing: 6) {
-                        Circle().fill(chartColors[i]).frame(width: 10, height: 10)
-                        let lastV = points.last?.values[i] ?? 0
-                        let vt = gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))
-                        Text("\(ChartPositionNames[i]) \(vt)")
-                            .font(.system(size: 11))
-                        Spacer()
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                    ForEach(series, id: \.name) { s in
+                        PositionChartCard(name: s.name, points: s.points, gran: gran, isBlue: s.colorIndex == 6)
                     }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(0..<7), id: \.self) { i in
-                    let vals = points.map { $0.values[i] }
-                    let avg = vals.reduce(0, +) / Double(max(1, vals.count))
-                    let maxV = vals.max() ?? 0
-                    let isYear = gran == "year"
-                    let avgT = String(format: "%.1f", avg)
-                    let maxT = isYear ? String(format: "%.1f", maxV) : String(Int(maxV))
-                    Text("\(ChartPositionNames[i])：\(isYear ? "年均" : "窗口均")遗漏 \(avgT) · \(isYear ? "年度" : "窗口")最大 \(maxT)")
-                        .font(.system(size: 11)).foregroundColor(.secondary)
                 }
             }
         }
