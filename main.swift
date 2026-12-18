@@ -2315,7 +2315,7 @@ struct MissChartCanvas: NSViewRepresentable {
     }
     func updateNSView(_ nsView: ChartUIView, context: Context) {
         nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.hoverIdx = hoverIdx
-        nsView.setNeedsDisplay()
+        nsView.setNeedsDisplay(nsView.bounds)
     }
 }
 
