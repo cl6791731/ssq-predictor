@@ -2224,6 +2224,43 @@ class ChartUIView: NSView {
     var gran: String = "month"
     var cellW: CGFloat = 40
     var hoverIdx: Int? = nil
+    var onHover: (Int?) -> Void = { _ in }
+    private var trackingArea: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        ensureTracking()
+    }
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        ensureTracking()
+    }
+    private func ensureTracking() {
+        if trackingArea == nil {
+            let opts: NSTrackingAreaOptions = [.mouseMovement, .activeAlways, .assumeInside]
+            let area = NSTrackingArea(rect: bounds, options: opts, owner: self, userInfo: nil)
+            trackingArea = area
+            addTrackingArea(area)
+        }
+    }
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if let area = trackingArea { area.rect = bounds }
+    }
+    override func mouseMoved(with event: NSEvent) {
+        let n = points.count
+        if n == 0 { onHover(nil); return }
+        let W = bounds.width, H = bounds.height
+        let padL: CGFloat = 46, padR: CGFloat = 16, padT: CGFloat = 14, padB: CGFloat = 34
+        let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
+        let pt = event.locationInView(self)
+        if pt.x < padL || pt.y < padT || pt.y > padT + plotH { onHover(nil); return }
+        let idx: Int = gran == "month"
+            ? Int((pt.x - padL) / cellW)
+            : Int((pt.x - padL) / plotW * Double(max(1, n - 1)))
+        onHover(max(0, min(n - 1, idx)))
+    }
+    override func mouseExited(with event: NSEvent?) { onHover(nil) }
 
     override func draw(_ rect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -2307,14 +2344,15 @@ struct MissChartCanvas: NSViewRepresentable {
     let gran: String
     let cellW: CGFloat
     let hoverIdx: Int?
+    let onHover: (Int?) -> Void
 
     func makeNSView(context: Context) -> ChartUIView {
         let v = ChartUIView()
-        v.points = points; v.gran = gran; v.cellW = cellW; v.hoverIdx = hoverIdx
+        v.points = points; v.gran = gran; v.cellW = cellW; v.hoverIdx = hoverIdx; v.onHover = onHover
         return v
     }
     func updateNSView(_ nsView: ChartUIView, context: Context) {
-        nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.hoverIdx = hoverIdx
+        nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.hoverIdx = hoverIdx; nsView.onHover = onHover
         nsView.setNeedsDisplay(nsView.bounds)
     }
 }
@@ -2330,7 +2368,8 @@ struct MonthChartScroll: View {
             let cellW = max(18, (vpW - 62) / 15)
             let contentW = 46 + CGFloat(points.count) * cellW + 16
             ScrollView(.horizontal, showsIndicators: true) {
-                MissChartCanvas(points: points, gran: "month", cellW: cellW, hoverIdx: hoverIdx)
+                MissChartCanvas(points: points, gran: "month", cellW: cellW, hoverIdx: hoverIdx,
+                               onHover: { hoverIdx = $0 })
                     .frame(width: contentW, height: 300)
             }
             .frame(height: 300, alignment: .topLeading)
@@ -2346,7 +2385,8 @@ struct YearChartScroll: View {
     var body: some View {
         GeometryReader { geo in
             let W = max(200, geo.size.width)
-            MissChartCanvas(points: points, gran: "year", cellW: 0, hoverIdx: hoverIdx)
+            MissChartCanvas(points: points, gran: "year", cellW: 0, hoverIdx: hoverIdx,
+                           onHover: { hoverIdx = $0 })
                 .frame(width: W, height: 300)
         }
     }
@@ -2398,6 +2438,7 @@ struct MissTrendChartView: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
+            .onChange(of: gran) { _ in hoverIdx = nil }
 
             if points.isEmpty {
                 Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
