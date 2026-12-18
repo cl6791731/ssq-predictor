@@ -2361,7 +2361,7 @@ struct HoverInfoRow: View {
             Text(point.label).font(.system(size: 13, weight: .bold))
             Text(Array(0..<7).map { i in
                 let vt = gran == "year" ? String(format: "%.1f", point.values[i]) : String(Int(point.values[i]))
-                "\(ChartPositionNames[i]) \(vt)"
+                return "\(ChartPositionNames[i]) \(vt)"
             }.joined(separator: "  ·  "))
                 .font(.system(size: 11)).foregroundColor(.secondary)
         }
