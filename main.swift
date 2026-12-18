@@ -1302,12 +1302,17 @@ func yearChartPoints(records: [Record]) -> [(label: String, values: [Double])] {
         if byYear[y] == nil { byYear[y] = []; yearsOrder.append(y) }
         byYear[y]?.append(positionOmissions(r, miss: miss))
     }
-    return yearsOrder.reversed().map { y in
+    var result: [(label: String, values: [Double])] = []
+    for y in yearsOrder.reversed() {
         let items = byYear[y] ?? []
         let count = max(1, items.count)
-        let avg = [Double](0..<7).map { p in items.reduce(0.0) { $0 + $1[p] } / Double(count) }
-        return (label: y + "年", values: avg)
+        var avg = [Double](repeating: 0, count: 7)
+        for p in 0..<7 {
+            avg[p] = items.reduce(0.0) { $0 + $1[p] } / Double(count)
+        }
+        result.append((label: y + "年", values: avg))
     }
+    return result
 }
 
 /// 最近 n 个自然月：每期一个点（精确走势），返回旧→新
@@ -2279,7 +2284,8 @@ class ChartUIView: NSView {
             let px = xPos(n - 1), py = yPos(lastV)
             ctx.setFillColor(chartNSColors[pIdx].cgColor)
             ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
-            let text = "\(ChartPositionNames[pIdx]) \(gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))"
+            let valText = gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))
+            let text = "\(ChartPositionNames[pIdx]) \(valText)"
             let size = (text as NSString).size(withAttributes: [.font: font])
             drawChartText(text, font: font, rect: CGRect(x: px - 6 - size.width, y: py - 12, width: size.width + 6, height: 14))
         }
@@ -2353,8 +2359,9 @@ struct HoverInfoRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(point.label).font(.system(size: 13, weight: .bold))
-            Text([String](0..<7).map { i in
-                "\(ChartPositionNames[i]) \(gran == "year" ? String(format: "%.1f", point.values[i]) : String(Int(point.values[i])))"
+            Text(Array(0..<7).map { i in
+                let vt = gran == "year" ? String(format: "%.1f", point.values[i]) : String(Int(point.values[i]))
+                "\(ChartPositionNames[i]) \(vt)"
             }.joined(separator: "  ·  "))
                 .font(.system(size: 11)).foregroundColor(.secondary)
         }
@@ -2406,10 +2413,12 @@ struct MissTrendChartView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(0..<7, id: \.self) { i in
+                ForEach(Array(0..<7), id: \.self) { i in
                     HStack(spacing: 6) {
                         Circle().fill(chartColors[i]).frame(width: 10, height: 10)
-                        Text("\(ChartPositionNames[i]) \(gran == "year" ? String(format: "%.1f", points.last?.values[i] ?? 0) : String(Int(points.last?.values[i] ?? 0)))")
+                        let lastV = points.last?.values[i] ?? 0
+                        let vt = gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))
+                        Text("\(ChartPositionNames[i]) \(vt)")
                             .font(.system(size: 11))
                         Spacer()
                     }
@@ -2417,11 +2426,14 @@ struct MissTrendChartView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(0..<7, id: \.self) { i in
+                ForEach(Array(0..<7), id: \.self) { i in
                     let vals = points.map { $0.values[i] }
                     let avg = vals.reduce(0, +) / Double(max(1, vals.count))
                     let maxV = vals.max() ?? 0
-                    Text("\(ChartPositionNames[i])：\(gran == "year" ? "年均" : "窗口均")遗漏 \(String(format: "%.1f", avg)) · \(gran == "year" ? "年度" : "窗口")最大 \(gran == "year" ? String(format: "%.1f", maxV) : String(Int(maxV)))")
+                    let isYear = gran == "year"
+                    let avgT = String(format: "%.1f", avg)
+                    let maxT = isYear ? String(format: "%.1f", maxV) : String(Int(maxV))
+                    Text("\(ChartPositionNames[i])：\(isYear ? "年均" : "窗口均")遗漏 \(avgT) · \(isYear ? "年度" : "窗口")最大 \(maxT)")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
             }
