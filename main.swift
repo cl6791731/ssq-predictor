@@ -2210,7 +2210,11 @@ private func positionColor(_ isBlue: Bool) -> NSColor {
     isBlue ? hexColor(0x3aa0ff) : hexColor(0xff4d5e)
 }
 
-private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment: NSTextAlignment = .left) {
+private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment: NSTextAlignment = .left, fill: NSColor? = nil) {
+    if let fill = fill {
+        NSGraphicsContext.current?.cgContext.setFillColor(fill.cgColor)
+        NSGraphicsContext.current?.cgContext.fill(rect)
+    }
     let para = NSMutableParagraphStyle()
     para.alignment = alignment
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: para]
@@ -2230,7 +2234,7 @@ class ChartUIView: NSView {
         if n == 0 { return }
 
         let W = bounds.width, H = bounds.height
-        let padL: CGFloat = 38, padR: CGFloat = 12, padT: CGFloat = 12, padB: CGFloat = 26
+        let padL: CGFloat = 36, padR: CGFloat = 8, padT: CGFloat = 8, padB: CGFloat = 22
         let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
 
         var maxV: Double = 1
@@ -2238,24 +2242,24 @@ class ChartUIView: NSView {
         let yMax = Double(max(5, (Int(maxV / 5) + 1) * 5))
 
         func xPos(_ i: Int) -> CGFloat {
-            if gran == "month" { return padL + CGFloat(i) * cellW }
+            if gran == "month" { return padL + CGFloat(i) * plotW / max(1, CGFloat(n - 1)) }
             return padL + CGFloat(i) * plotW / max(1, CGFloat(n - 1))
         }
         func yPos(_ v: Double) -> CGFloat { padT + plotH - (v / yMax) * Double(plotH) }
 
         ctx.setFillColor(NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1).cgColor)
-        ctx.fill(rect)
+        ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
 
         ctx.setStrokeColor(NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1).cgColor)
         ctx.setLineWidth(1)
-        let font = NSFont.systemFont(ofSize: 9)
-        for g in 0...5 {
-            let v = Double(g) * yMax / 5
+        let font = NSFont.systemFont(ofSize: 8)
+        for g in 0...4 {
+            let v = Double(g) * yMax / 4
             let py = yPos(v)
             ctx.move(to: CGPoint(x: padL, y: py))
             ctx.addLine(to: CGPoint(x: W - padR, y: py))
             ctx.strokePath()
-            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 2, y: py - 9, width: 32, height: 12))
+            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 1, y: py - 8, width: 32, height: 11), fill: NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1))
         }
 
         let labels = 3
@@ -2263,12 +2267,13 @@ class ChartUIView: NSView {
             let idx = min(Int(Double(n) * Double(k) / Double(labels)), max(0, n - 1))
             let px = xPos(idx)
             drawChartText(points[idx].label, font: font,
-                          rect: CGRect(x: px - 20, y: padT + plotH + 2, width: 40, height: 12),
-                          alignment: .center)
+                          rect: CGRect(x: px - 20, y: padT + plotH + 4, width: 40, height: 11),
+                          alignment: .center,
+                          fill: NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1))
         }
 
         ctx.setStrokeColor(lineColor.cgColor)
-        ctx.setLineWidth(1.6)
+        ctx.setLineWidth(1.4)
         ctx.beginPath()
         for (i, p) in points.enumerated() {
             let px = xPos(i), py = yPos(p.value)
@@ -2280,7 +2285,7 @@ class ChartUIView: NSView {
         let lastV = points[n - 1].value
         let px = xPos(n - 1), py = yPos(lastV)
         ctx.setFillColor(lineColor.cgColor)
-        ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
+        ctx.fillEllipse(in: CGRect(x: px - 2.5, y: py - 2.5, width: 5, height: 5))
     }
 }
 
@@ -2389,7 +2394,7 @@ struct MissTrendChartView: View {
                 Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
                     .frame(height: 200)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                VStack(spacing: 10) {
                     ForEach(series, id: \.name) { s in
                         PositionChartCard(name: s.name, points: s.points, gran: gran, isBlue: s.colorIndex == 6)
                     }
