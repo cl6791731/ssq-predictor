@@ -2252,7 +2252,7 @@ class ChartUIView: NSView {
 
         ctx.setStrokeColor(NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1).cgColor)
         ctx.setLineWidth(1)
-        let font = NSFont.systemFont(ofSize: 8)
+        let font = NSFont.systemFont(ofSize: 9)
         for g in 0...4 {
             let v = Double(g) * yMax / 4
             let py = yPos(v)
@@ -2273,7 +2273,7 @@ class ChartUIView: NSView {
         }
 
         ctx.setStrokeColor(lineColor.cgColor)
-        ctx.setLineWidth(1.4)
+        ctx.setLineWidth(2.0)
         ctx.beginPath()
         for (i, p) in points.enumerated() {
             let px = xPos(i), py = yPos(p.value)
@@ -2285,7 +2285,7 @@ class ChartUIView: NSView {
         let lastV = points[n - 1].value
         let px = xPos(n - 1), py = yPos(lastV)
         ctx.setFillColor(lineColor.cgColor)
-        ctx.fillEllipse(in: CGRect(x: px - 2.5, y: py - 2.5, width: 5, height: 5))
+        ctx.fillEllipse(in: CGRect(x: px - 3.5, y: py - 3.5, width: 7, height: 7))
     }
 }
 
@@ -2346,9 +2346,9 @@ struct PositionChartCard: View {
             let contentW = 38 + CGFloat(points.count) * cellW + 12
             ScrollView(.horizontal, showsIndicators: true) {
                 PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
-                    .frame(width: contentW, height: 130)
+                    .frame(width: contentW, height: 220)
             }
-            .frame(height: 130, alignment: .topLeading)
+            .frame(height: 220, alignment: .topLeading)
         }
     }
 
@@ -2356,7 +2356,7 @@ struct PositionChartCard: View {
         GeometryReader { geo in
             let W = max(150, geo.size.width)
             PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
-                .frame(width: W, height: 130)
+                .frame(width: W, height: 220)
         }
     }
 }
