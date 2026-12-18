@@ -2225,42 +2225,38 @@ class ChartUIView: NSView {
     var cellW: CGFloat = 40
     var hoverIdx: Int? = nil
     var onHover: (Int?) -> Void = { _ in }
-    private var trackingArea: NSTrackingArea?
+    private var hoverMonitor: Any?
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        ensureTracking()
-    }
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        ensureTracking()
-    }
-    private func ensureTracking() {
-        if trackingArea == nil {
-            let opts: NSTrackingAreaOptions = [.mouseMovement, .activeAlways, .assumeInside]
-            let area = NSTrackingArea(rect: bounds, options: opts, owner: self, userInfo: nil)
-            trackingArea = area
-            addTrackingArea(area)
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            hoverMonitor = NSEvent.addLocalMonitorForEventsMatching(.mouseMoved) { [weak self] event in
+                self?.handleMouseMove(event)
+                return event
+            }
         }
     }
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        if let area = trackingArea { area.rect = bounds }
+    override func didMoveOutOfWindow() {
+        super.didMoveOutOfWindow()
+        if let monitor = hoverMonitor {
+            NSEvent.removeMonitor(monitor)
+            hoverMonitor = nil
+        }
     }
-    override func mouseMoved(with event: NSEvent) {
+    private func handleMouseMove(_ event: NSEvent) {
         let n = points.count
         if n == 0 { onHover(nil); return }
+        guard let win = window else { onHover(nil); return }
         let W = bounds.width, H = bounds.height
         let padL: CGFloat = 46, padR: CGFloat = 16, padT: CGFloat = 14, padB: CGFloat = 34
         let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
-        let pt = event.locationInView(self)
+        let pt = convert(event.locationInWindow(win), from: nil)
         if pt.x < padL || pt.y < padT || pt.y > padT + plotH { onHover(nil); return }
         let idx: Int = gran == "month"
             ? Int((pt.x - padL) / cellW)
             : Int((pt.x - padL) / plotW * Double(max(1, n - 1)))
         onHover(max(0, min(n - 1, idx)))
     }
-    override func mouseExited(with event: NSEvent?) { onHover(nil) }
 
     override func draw(_ rect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
