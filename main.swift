@@ -1306,7 +1306,7 @@ func yearChartPoints(records: [Record]) -> [(label: String, values: [Double])] {
         let items = byYear[y] ?? []
         let count = max(1, items.count)
         let avg = [Double](0..<7).map { p in items.reduce(0.0) { $0 + $1[p] } / Double(count) }
-        return (y + "年", avg)
+        return (label: y + "年", values: avg)
     }
 }
 
@@ -1317,7 +1317,7 @@ func monthChartPoints(records: [Record], months: Int) -> [(label: String, values
     var seen: [String: Bool] = [:]
     for r in records {
         let m = String(r.date.prefix(7))
-        if !seen[m] { seen[m] = true; monthList.append(m) }
+        if seen[m] != true { seen[m] = true; monthList.append(m) }
         if monthList.count >= months { break }
     }
     let target = Set(monthList)
@@ -1817,15 +1817,8 @@ struct ContentView: View {
     var body: some View {
         Group {
             if showChart {
-                NavigationStack {
-                    MissTrendChartView(records: dataStore.records)
-                        .navigationTitle("遗漏走势")
-                        .toolbar {
-                            ToolbarItem(placement: .navigationTrailing) {
-                                Button("返回") { showChart = false }
-                            }
-                        }
-                }
+                MissTrendChartView(records: dataStore.records, onBack: { showChart = false })
+                    .frame(minWidth: 500, minHeight: 600)
             } else {
         VStack(spacing: 0) {
             // Header
@@ -2202,26 +2195,33 @@ private let chartColors: [Color] = [
     Color(red: 0.227, green: 0.627, blue: 1.0),
 ]
 
-private func hexColor(_ hex: UInt32) -> UIColor {
-    UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+private func hexColor(_ hex: UInt32) -> NSColor {
+    NSColor(red: CGFloat((hex >> 16) & 0xFF) / 255.0,
             green: CGFloat((hex >> 8) & 0xFF) / 255.0,
             blue: CGFloat(hex & 0xFF) / 255.0,
             alpha: 1.0)
 }
-private let chartUIColors: [UIColor] = [
+private let chartNSColors: [NSColor] = [
     hexColor(0xffb4bc), hexColor(0xff8a96), hexColor(0xff5e6e),
     hexColor(0xff3b52), hexColor(0xe02740), hexColor(0xb81d33),
     hexColor(0x3aa0ff),
 ]
 
-class ChartUIView: UIView {
+private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment: NSTextAlignment = .left) {
+    let para = NSMutableParagraphStyle()
+    para.alignment = alignment
+    let attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: para]
+    NSAttributedString(string: text, attributes: attrs).draw(with: rect)
+}
+
+class ChartUIView: NSView {
     var points: [(label: String, values: [Double])] = []
     var gran: String = "month"
     var cellW: CGFloat = 40
     var hoverIdx: Int? = nil
 
-    override func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    override func draw(_ rect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let n = points.count
         if n == 0 { return }
 
@@ -2239,35 +2239,32 @@ class ChartUIView: UIView {
         }
         func yPos(_ v: Double) -> CGFloat { padT + plotH - (v / yMax) * Double(plotH) }
 
-        ctx.setFillColor(UIColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1))
+        ctx.setFillColor(NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1).cgColor)
         ctx.fill(rect)
 
-        ctx.setStrokeColor(UIColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1))
+        ctx.setStrokeColor(NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1).cgColor)
         ctx.setLineWidth(1)
-        ctx.setFillColor(UIColor(red: 0.55, green: 0.60, blue: 0.72, alpha: 1))
-        ctx.font = UIFont.systemFont(ofSize: 10)
+        let font = NSFont.systemFont(ofSize: 10)
         for g in 0...5 {
             let v = Double(g) * yMax / 5
             let py = yPos(v)
             ctx.move(to: CGPoint(x: padL, y: py))
             ctx.addLine(to: CGPoint(x: W - padR, y: py))
             ctx.strokePath()
-            String(Int(v)).draw(with: CGRect(x: 6, y: py - 10, width: 36, height: 14),
-                                options: .usesLineFragmentSpace, with: .none,
-                                font: ctx.font, attributes: [:], context: ctx)
+            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 6, y: py - 10, width: 36, height: 14))
         }
 
         let labels = 6
         for k in 0...labels {
             let idx = min(Int(Double(n) * Double(k) / Double(labels)), max(0, n - 1))
             let px = xPos(idx)
-            points[idx].label.draw(with: CGRect(x: px - 24, y: padT + plotH + 2, width: 48, height: 14),
-                                   options: .center, with: .none,
-                                   font: ctx.font, attributes: [:], context: ctx)
+            drawChartText(points[idx].label, font: font,
+                          rect: CGRect(x: px - 24, y: padT + plotH + 2, width: 48, height: 14),
+                          alignment: .center)
         }
 
         for pIdx in 0..<7 {
-            ctx.setStrokeColor(chartUIColors[pIdx])
+            ctx.setStrokeColor(chartNSColors[pIdx].cgColor)
             ctx.setLineWidth(gran == "year" ? 1.7 : 1.5)
             ctx.beginPath()
             for (i, point) in points.enumerated() {
@@ -2280,21 +2277,16 @@ class ChartUIView: UIView {
 
             let lastV = points[n - 1].values[pIdx]
             let px = xPos(n - 1), py = yPos(lastV)
-            ctx.setFillColor(chartUIColors[pIdx])
+            ctx.setFillColor(chartNSColors[pIdx].cgColor)
             ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
-            ctx.setFillColor(UIColor(red: 0.91, green: 0.93, blue: 0.99, alpha: 1))
-            ctx.font = UIFont.systemFont(ofSize: 10)
             let text = "\(ChartPositionNames[pIdx]) \(gran == "year" ? String(format: "%.1f", lastV) : String(Int(lastV))"
-            let attrs: [NSAttributedString.Key: Any] = [.font: ctx.font]
-            let size = (text as NSString).size(withAttributes: attrs)
-            text.draw(with: CGRect(x: px - 6 - size.width, y: py - 12, width: size.width + 6, height: 14),
-                      options: .usesLineFragmentSpace, with: .none,
-                      font: ctx.font, attributes: attrs, context: ctx)
+            let size = (text as NSString).size(withAttributes: [.font: font])
+            drawChartText(text, font: font, rect: CGRect(x: px - 6 - size.width, y: py - 12, width: size.width + 6, height: 14))
         }
 
         if let h = hoverIdx, h >= 0, h < n {
             let px = xPos(h)
-            ctx.setStrokeColor(UIColor(red: 1, green: 1, blue: 1, alpha: 0.28))
+            ctx.setStrokeColor(NSColor(red: 1, green: 1, blue: 1, alpha: 0.28).cgColor)
             ctx.setLineWidth(1)
             ctx.beginPath()
             ctx.move(to: CGPoint(x: px, y: padT))
@@ -2304,20 +2296,20 @@ class ChartUIView: UIView {
     }
 }
 
-struct MissChartCanvas: UIViewRepresentable {
+struct MissChartCanvas: NSViewRepresentable {
     let points: [(label: String, values: [Double])]
     let gran: String
     let cellW: CGFloat
     let hoverIdx: Int?
 
-    func makeUIView(context: Context) -> ChartUIView {
+    func makeNSView(context: Context) -> ChartUIView {
         let v = ChartUIView()
         v.points = points; v.gran = gran; v.cellW = cellW; v.hoverIdx = hoverIdx
         return v
     }
-    func updateUIView(_ uiView: ChartUIView, context: Context) {
-        uiView.points = points; uiView.gran = gran; uiView.cellW = cellW; uiView.hoverIdx = hoverIdx
-        uiView.setNeedsDisplay()
+    func updateNSView(_ nsView: ChartUIView, context: Context) {
+        nsView.points = points; nsView.gran = gran; nsView.cellW = cellW; nsView.hoverIdx = hoverIdx
+        nsView.setNeedsDisplay()
     }
 }
 
@@ -2374,6 +2366,7 @@ struct HoverInfoRow: View {
 
 struct MissTrendChartView: View {
     let records: [Record]
+    var onBack: () -> Void = {}
     @State private var gran: String = "month"
     @State private var hoverIdx: Int? = nil
 
@@ -2381,6 +2374,17 @@ struct MissTrendChartView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            HStack {
+                Button(action: onBack) {
+                    Label("返回", systemImage: "chevron.left")
+                }
+                .buttonStyle(.bordered)
+                Spacer()
+                Text("遗漏走势（横向 K 线）")
+                    .font(.headline)
+                Spacer()
+            }
+
             Picker("粒度", selection: $gran) {
                 Text("按年（大致）").tag("year")
                 Text("按月（精确）").tag("month")
