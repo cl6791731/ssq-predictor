@@ -2256,6 +2256,7 @@ class ChartUIView: NSView {
         let grid = NSColor(red: 0.83, green: 0.83, blue: 0.86, alpha: 1)
         let font = NSFont.systemFont(ofSize: 9)
         let boldFont = NSFont.boldSystemFont(ofSize: 9)
+        let smallFont = NSFont.systemFont(ofSize: 8)
 
         ctx.setFillColor(bg.cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
@@ -2288,11 +2289,11 @@ class ChartUIView: NSView {
             let barH = max(2, baseY - topY)
             ctx.setFillColor((p.value <= 0 ? greenBar : redBar).cgColor)
             ctx.fill(CGRect(x: px - barW / 2, y: topY, width: barW, height: barH))
-            // 柱顶遗漏值
+            // 柱顶遗漏值（每期标）
             let valT = gran == "year" ? String(format: "%.1f", p.value) : String(Int(p.value))
-            drawChartText(valT, font: boldFont, rect: CGRect(x: px - 24, y: topY - 14, width: 48, height: 12), alignment: .center, fill: bg)
-            // 底部期号
-            drawChartText(p.label, font: font, rect: CGRect(x: px - 26, y: baseY + 8, width: 52, height: 13), alignment: .center, fill: bg)
+            drawChartText(valT, font: boldFont, rect: CGRect(x: px - 20, y: topY - 14, width: 40, height: 12), alignment: .center, fill: bg)
+            // 底部期号（每期都标，8pt 小字，间距 44pt 保证不重叠）
+            drawChartText(p.label, font: smallFont, rect: CGRect(x: px - 21, y: baseY + 8, width: 42, height: 12), alignment: .center, fill: bg)
         }
     }
 }
@@ -2348,7 +2349,7 @@ struct PositionChartCard: View {
     }
 
     private var monthCanvas: some View {
-        let cellW: CGFloat = 24
+        let cellW: CGFloat = 44
         let contentW = 34 + CGFloat(points.count) * cellW + 8
         return ScrollView(.horizontal, showsIndicators: true) {
             PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
