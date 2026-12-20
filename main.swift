@@ -2225,8 +2225,11 @@ private func drawChartText(_ text: String, font: NSFont, rect: CGRect, alignment
 class ChartUIView: NSView {
     var points: [(label: String, value: Double)] = []
     var gran: String = "month"
-    var cellW: CGFloat = 40
+    var cellW: CGFloat = 52
     var lineColor: NSColor = NSColor.systemRed
+
+    // 关键：翻转坐标系为「原点左上、Y 向下」，与绘制计算一致
+    override var isFlipped: Bool { true }
 
     override func draw(_ rect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -2234,7 +2237,7 @@ class ChartUIView: NSView {
         if n == 0 { return }
 
         let W = bounds.width, H = bounds.height
-        let padL: CGFloat = 36, padR: CGFloat = 8, padT: CGFloat = 8, padB: CGFloat = 22
+        let padL: CGFloat = 34, padR: CGFloat = 8, padT: CGFloat = 24, padB: CGFloat = 30
         let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
 
         var maxV: Double = 1
@@ -2242,36 +2245,38 @@ class ChartUIView: NSView {
         let yMax = Double(max(5, (Int(maxV / 5) + 1) * 5))
 
         func xPos(_ i: Int) -> CGFloat {
-            if gran == "month" { return padL + CGFloat(i) * plotW / max(1, CGFloat(n - 1)) }
+            if gran == "month" { return padL + CGFloat(i) * cellW }
             return padL + CGFloat(i) * plotW / max(1, CGFloat(n - 1))
         }
         func yPos(_ v: Double) -> CGFloat { padT + plotH - (v / yMax) * Double(plotH) }
 
-        ctx.setFillColor(NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1).cgColor)
+        let bg = NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1)
+        let grid = NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1)
+        let font = NSFont.systemFont(ofSize: 9)
+        let boldFont = NSFont.boldSystemFont(ofSize: 9)
+
+        ctx.setFillColor(bg.cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
 
-        ctx.setStrokeColor(NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1).cgColor)
+        // 网格 + Y 轴刻度
+        ctx.setStrokeColor(grid.cgColor)
         ctx.setLineWidth(1)
-        let font = NSFont.systemFont(ofSize: 9)
         for g in 0...4 {
             let v = Double(g) * yMax / 4
             let py = yPos(v)
             ctx.move(to: CGPoint(x: padL, y: py))
             ctx.addLine(to: CGPoint(x: W - padR, y: py))
             ctx.strokePath()
-            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 1, y: py - 8, width: 32, height: 11), fill: NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1))
+            drawChartText(String(Int(v)), font: font, rect: CGRect(x: 0, y: py - 6, width: 30, height: 12), alignment: .right, fill: bg)
         }
 
-        let labels = 3
-        for k in 0...labels {
-            let idx = min(Int(Double(n) * Double(k) / Double(labels)), max(0, n - 1))
-            let px = xPos(idx)
-            drawChartText(points[idx].label, font: font,
-                          rect: CGRect(x: px - 20, y: padT + plotH + 4, width: 40, height: 11),
-                          alignment: .center,
-                          fill: NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1))
-        }
+        // X 轴基线
+        ctx.setStrokeColor(NSColor(red: 0.22, green: 0.30, blue: 0.48, alpha: 1).cgColor)
+        ctx.move(to: CGPoint(x: padL, y: padT + plotH))
+        ctx.addLine(to: CGPoint(x: W - padR, y: padT + plotH))
+        ctx.strokePath()
 
+        // 走势折线
         ctx.setStrokeColor(lineColor.cgColor)
         ctx.setLineWidth(2.0)
         ctx.beginPath()
@@ -2282,10 +2287,15 @@ class ChartUIView: NSView {
         }
         ctx.strokePath()
 
-        let lastV = points[n - 1].value
-        let px = xPos(n - 1), py = yPos(lastV)
-        ctx.setFillColor(lineColor.cgColor)
-        ctx.fillEllipse(in: CGRect(x: px - 3.5, y: py - 3.5, width: 7, height: 7))
+        // 每期：遗漏数值（点上方）+ 数据点 + 期号/年份（底部）
+        for (i, p) in points.enumerated() {
+            let px = xPos(i), py = yPos(p.value)
+            let valT = gran == "year" ? String(format: "%.1f", p.value) : String(Int(p.value))
+            drawChartText(valT, font: boldFont, rect: CGRect(x: px - 26, y: py - 18, width: 52, height: 13), alignment: .center, fill: bg)
+            ctx.setFillColor(lineColor.cgColor)
+            ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
+            drawChartText(p.label, font: font, rect: CGRect(x: px - 28, y: padT + plotH + 8, width: 56, height: 13), alignment: .center, fill: bg)
+        }
     }
 }
 
@@ -2342,8 +2352,8 @@ struct PositionChartCard: View {
     private var monthCanvas: some View {
         GeometryReader { geo in
             let vpW = max(150, geo.size.width)
-            let cellW = max(16, (vpW - 50) / 15)
-            let contentW = 38 + CGFloat(points.count) * cellW + 12
+            let cellW = max(44, (vpW - 50) / 15)   // 每期宽≥44，期号完整显示
+            let contentW = 34 + CGFloat(points.count) * cellW + 8
             ScrollView(.horizontal, showsIndicators: true) {
                 PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
                     .frame(width: contentW, height: 220)
