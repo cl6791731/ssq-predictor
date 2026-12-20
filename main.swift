@@ -2348,24 +2348,18 @@ struct PositionChartCard: View {
     }
 
     private var monthCanvas: some View {
-        GeometryReader { geo in
-            let vpW = max(150, geo.size.width)
-            let cellW = max(44, (vpW - 50) / 15)   // 每期宽≥44，期号完整显示
-            let contentW = 34 + CGFloat(points.count) * cellW + 8
-            ScrollView(.horizontal, showsIndicators: true) {
-                PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
-                    .frame(width: contentW, height: 220)
-            }
-            .frame(height: 220, alignment: .topLeading)
+        let cellW: CGFloat = 52
+        let contentW = 34 + CGFloat(points.count) * cellW + 8
+        return ScrollView(.horizontal, showsIndicators: true) {
+            PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
+                .frame(width: contentW, height: 220)
         }
+        .frame(height: 220, alignment: .topLeading)
     }
 
     private var yearCanvas: some View {
-        GeometryReader { geo in
-            let W = max(150, geo.size.width)
-            PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
-                .frame(width: W, height: 220)
-        }
+        PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
+            .frame(maxWidth: .infinity, height: 220)
     }
 }
 
