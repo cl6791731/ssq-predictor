@@ -2374,37 +2374,39 @@ struct MissTrendChartView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Button(action: onBack) {
-                    Label("返回", systemImage: "chevron.left")
+        ScrollView {
+            VStack(spacing: 12) {
+                HStack {
+                    Button(action: onBack) {
+                        Label("返回", systemImage: "chevron.left")
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer()
+                    Text("遗漏走势（每位置一个 K 线图）")
+                        .font(.headline)
+                    Spacer()
                 }
-                .buttonStyle(.bordered)
-                Spacer()
-                Text("遗漏走势（每位置一个 K 线图）")
-                    .font(.headline)
-                Spacer()
-            }
 
-            Picker("粒度", selection: $gran) {
-                Text("按年（大致）").tag("year")
-                Text("按月（精确）").tag("month")
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: .infinity)
+                Picker("粒度", selection: $gran) {
+                    Text("按年（大致）").tag("year")
+                    Text("按月（精确）").tag("month")
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: .infinity)
 
-            if records.isEmpty || series.allSatisfy { $0.points.isEmpty } {
-                Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
-                    .frame(height: 200)
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(series, id: \.name) { s in
-                        PositionChartCard(name: s.name, points: s.points, gran: gran, isBlue: s.colorIndex == 6)
+                if records.isEmpty || series.allSatisfy { $0.points.isEmpty } {
+                    Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
+                        .frame(height: 200)
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(series, id: \.name) { s in
+                            PositionChartCard(name: s.name, points: s.points, gran: gran, isBlue: s.colorIndex == 6)
+                        }
                     }
                 }
             }
+            .padding()
         }
-        .padding()
         .background(Color(.windowBackgroundColor))
     }
 }
