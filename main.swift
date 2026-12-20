@@ -2352,14 +2352,14 @@ struct PositionChartCard: View {
         let contentW = 34 + CGFloat(points.count) * cellW + 8
         return ScrollView(.horizontal, showsIndicators: true) {
             PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
-                .frame(width: contentW, height: 220)
+                .frame(width: contentW, height: 320)
         }
-        .frame(height: 220, alignment: .topLeading)
+        .frame(height: 320, alignment: .topLeading)
     }
 
     private var yearCanvas: some View {
         PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
-            .frame(maxWidth: .infinity, height: 220)
+            .frame(maxWidth: .infinity, height: 320)
     }
 }
 
