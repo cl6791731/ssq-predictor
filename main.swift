@@ -2237,21 +2237,23 @@ class ChartUIView: NSView {
         if n == 0 { return }
 
         let W = bounds.width, H = bounds.height
-        let padL: CGFloat = 34, padR: CGFloat = 8, padT: CGFloat = 24, padB: CGFloat = 30
+        let padL: CGFloat = 34, padR: CGFloat = 8, padT: CGFloat = 26, padB: CGFloat = 32
         let plotW = max(10, W - padL - padR), plotH = max(10, H - padT - padB)
 
         var maxV: Double = 1
         for p in points { if p.value > maxV { maxV = p.value } }
         let yMax = Double(max(5, (Int(maxV / 5) + 1) * 5))
 
+        let baseY = padT + plotH
         func xPos(_ i: Int) -> CGFloat {
-            if gran == "month" { return padL + CGFloat(i) * cellW }
+            if gran == "month" { return padL + CGFloat(i) * cellW + cellW / 2 }
             return padL + CGFloat(i) * plotW / max(1, CGFloat(n - 1))
         }
-        func yPos(_ v: Double) -> CGFloat { padT + plotH - (v / yMax) * Double(plotH) }
+        func yPos(_ v: Double) -> CGFloat { baseY - (v / yMax) * Double(plotH) }
 
-        let bg = NSColor(red: 0.05, green: 0.09, blue: 0.18, alpha: 1)
-        let grid = NSColor(red: 0.12, green: 0.17, blue: 0.27, alpha: 1)
+        // 浅色背景，对齐股票软件 K 线风格
+        let bg = NSColor(red: 0.965, green: 0.965, blue: 0.972, alpha: 1)
+        let grid = NSColor(red: 0.83, green: 0.83, blue: 0.86, alpha: 1)
         let font = NSFont.systemFont(ofSize: 9)
         let boldFont = NSFont.boldSystemFont(ofSize: 9)
 
@@ -2271,30 +2273,26 @@ class ChartUIView: NSView {
         }
 
         // X 轴基线
-        ctx.setStrokeColor(NSColor(red: 0.22, green: 0.30, blue: 0.48, alpha: 1).cgColor)
-        ctx.move(to: CGPoint(x: padL, y: padT + plotH))
-        ctx.addLine(to: CGPoint(x: W - padR, y: padT + plotH))
+        ctx.setStrokeColor(NSColor(red: 0.55, green: 0.55, blue: 0.6, alpha: 1).cgColor)
+        ctx.move(to: CGPoint(x: padL, y: baseY))
+        ctx.addLine(to: CGPoint(x: W - padR, y: baseY))
         ctx.strokePath()
 
-        // 走势折线
-        ctx.setStrokeColor(lineColor.cgColor)
-        ctx.setLineWidth(2.0)
-        ctx.beginPath()
+        // 每期一根柱：0=绿（连开），>0=红（未开）
+        let barW: CGFloat = gran == "month" ? cellW * 0.62 : (plotW / CGFloat(max(1, n - 1))) * 0.58
+        let greenBar = NSColor(red: 0.13, green: 0.68, blue: 0.42, alpha: 1)
+        let redBar = NSColor(red: 0.9, green: 0.28, blue: 0.32, alpha: 1)
         for (i, p) in points.enumerated() {
-            let px = xPos(i), py = yPos(p.value)
-            if i == 0 { ctx.move(to: CGPoint(x: px, y: py)) }
-            else { ctx.addLine(to: CGPoint(x: px, y: py)) }
-        }
-        ctx.strokePath()
-
-        // 每期：遗漏数值（点上方）+ 数据点 + 期号/年份（底部）
-        for (i, p) in points.enumerated() {
-            let px = xPos(i), py = yPos(p.value)
+            let px = xPos(i)
+            let topY = yPos(p.value)
+            let barH = max(2, baseY - topY)
+            ctx.setFillColor((p.value <= 0 ? greenBar : redBar).cgColor)
+            ctx.fill(CGRect(x: px - barW / 2, y: topY, width: barW, height: barH))
+            // 柱顶遗漏值
             let valT = gran == "year" ? String(format: "%.1f", p.value) : String(Int(p.value))
-            drawChartText(valT, font: boldFont, rect: CGRect(x: px - 26, y: py - 18, width: 52, height: 13), alignment: .center, fill: bg)
-            ctx.setFillColor(lineColor.cgColor)
-            ctx.fillEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
-            drawChartText(p.label, font: font, rect: CGRect(x: px - 28, y: padT + plotH + 8, width: 56, height: 13), alignment: .center, fill: bg)
+            drawChartText(valT, font: boldFont, rect: CGRect(x: px - 24, y: topY - 14, width: 48, height: 12), alignment: .center, fill: bg)
+            // 底部期号
+            drawChartText(p.label, font: font, rect: CGRect(x: px - 26, y: baseY + 8, width: 52, height: 13), alignment: .center, fill: bg)
         }
     }
 }
