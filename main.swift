@@ -2348,19 +2348,19 @@ struct PositionChartCard: View {
     }
 
     private var monthCanvas: some View {
-        let cellW: CGFloat = 52
+        let cellW: CGFloat = 24
         let contentW = 34 + CGFloat(points.count) * cellW + 8
         return ScrollView(.horizontal, showsIndicators: true) {
             PositionChartCanvas(points: points, gran: "month", cellW: cellW, lineColor: lineColor)
-                .frame(width: contentW, height: 320)
+                .frame(width: contentW, height: 180)
         }
-        .frame(height: 320, alignment: .topLeading)
+        .frame(height: 180, alignment: .topLeading)
     }
 
     private var yearCanvas: some View {
         PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
             .frame(maxWidth: .infinity)
-            .frame(height: 320)
+            .frame(height: 180)
     }
 }
 
