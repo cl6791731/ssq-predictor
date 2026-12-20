@@ -2375,8 +2375,9 @@ struct MissTrendChartView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            // 固定头部：返回 + 标题 + 粒度（不随内容滚动）
+            VStack(spacing: 8) {
                 HStack {
                     Button(action: onBack) {
                         Label("返回", systemImage: "chevron.left")
@@ -2394,7 +2395,13 @@ struct MissTrendChartView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
 
+            // 滚动区：仅 7 个 K 线图
+            ScrollView {
                 if records.isEmpty || series.allSatisfy { $0.points.isEmpty } {
                     Text("暂无数据").font(.system(size: 14)).foregroundColor(.secondary)
                         .frame(height: 200)
@@ -2404,9 +2411,9 @@ struct MissTrendChartView: View {
                             PositionChartCard(name: s.name, points: s.points, gran: gran, isBlue: s.colorIndex == 6)
                         }
                     }
+                    .padding()
                 }
             }
-            .padding()
         }
         .background(Color(.windowBackgroundColor))
     }
