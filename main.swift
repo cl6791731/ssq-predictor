@@ -2359,7 +2359,8 @@ struct PositionChartCard: View {
 
     private var yearCanvas: some View {
         PositionChartCanvas(points: points, gran: "year", cellW: 0, lineColor: lineColor)
-            .frame(maxWidth: .infinity, height: 320)
+            .frame(maxWidth: .infinity)
+            .frame(height: 320)
     }
 }
 
